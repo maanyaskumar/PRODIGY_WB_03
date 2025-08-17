@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Minecraft Tic-Tac-Toe — Offline</title>
+<style>
+    
+:root{
+  --bg1:#193816; --bg2:#2d6b2b; --panel:#e7dfc9;
+  --cell:#c7b793; --cell-border:#7a6247;
+  --x-color:#0b5f44; --o-color:#7a3f00; --accent:#ffd166;
+}
+html,body{height:100%}
+body{
+  margin:0; padding:18px;
+  font-family: "Segoe UI", Roboto, system-ui, -apple-system, sans-serif;
+  background: linear-gradient(180deg,var(--bg2), #1b4d1b);
+  color:#efece2;
+  display:flex; flex-direction:column; align-items:center;
+}
+
+/* Top bar */
+.topbar{
+  width:100%; max-width:1100px;
+  display:flex; align-items:center; justify-content:space-between;
+  gap:12px; margin-bottom:18px;
+  padding:10px 12px; border-radius:10px;
+  background: linear-gradient(180deg, rgba(0,0,0,.18), rgba(255,255,255,.02));
+  border:4px solid rgba(0,0,0,.16); box-shadow:0 18px 40px rgba(0,0,0,.35);
+}
+.brand { display:flex; align-items:center; gap:12px; }
+.logo{
+  width:46px; height:46px; border:4px solid var(--cell-border);
+  background: #e9dfcf; display:block; border-radius:4px;
+}
+.brand h1{ margin:0; font-size:18px; letter-spacing:1px; color:#fff }
+
+/* Controls & scoreboard */
+.controls{ display:flex; gap:8px; align-items:center; }
+select, button{ font-family:inherit; font-size:13px; padding:8px 10px; border-radius:6px; border:0; cursor:pointer }
+select{ background:rgba(255,255,255,.04); color:#fff; border:2px solid rgba(255,255,255,.06) }
+.btn{ background: linear-gradient(180deg,var(--accent), #e3b238); color:#16160b; font-weight:800 }
+
+/* Scores */
+.scoreboard{ display:flex; gap:10px; align-items:center }
+.score{ background:rgba(255,255,255,.04); padding:6px 10px; border-radius:8px; border:2px solid rgba(0,0,0,.08); text-align:center }
+.score .label{ font-size:11px; color:#f6f3ef } .score .value{ font-size:18px; font-weight:900; color:#0b3b19 }
+
+/* Stage */
+.stage{ width:100%; max-width:920px; display:flex; justify-content:center; align-items:center; position:relative; padding:18px; }
+
+/* left/right characters in background */
+.bg-chars{ position:absolute; inset:0; z-index:0; display:flex; justify-content:space-between; align-items:flex-end; padding:0 6%; pointer-events:none; opacity:.98 }
+.char-svg{ width:clamp(120px, 16vw, 260px); filter:drop-shadow(0 16px 28px rgba(0,0,0,.45)); transform:translateY(6%) }
+
+/* Board panel */
+.board-panel{
+  z-index:2; position:relative;
+  background: linear-gradient(180deg, rgba(255,255,255,.04), rgba(255,255,255,.02));
+  border:6px solid rgba(0,0,0,.16); border-radius:14px;
+  padding:16px; box-shadow:0 26px 50px rgba(0,0,0,.45);
+  display:flex; flex-direction:column; align-items:center; gap:12px;
+}
+
+/* Board grid: blocks look like dirt/stone with pixel border */
+.board{
+  display:grid; grid-template-columns: repeat(3, minmax(90px, 12vw));
+  grid-auto-rows: minmax(90px, 12vw); gap:12px; padding:8px;
+}
+@media (max-width:720px){ .board{ grid-template-columns: repeat(3, minmax(72px, 24vw)); grid-auto-rows: minmax(72px, 24vw); gap:8px } }
+
+/* Block texture (SVG data-URI tile) */
+.cell{
+  display:grid; place-items:center;
+  background-image:
+   url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='48' height='48'><rect width='48' height='48' fill='%23c7b793'/><rect x='0' y='0' width='16' height='16' fill='%23b39b6f'/><rect x='16' y='16' width='16' height='16' fill='%23997a51'/><rect x='32' y='32' width='16' height='16' fill='%23a07f52'/><rect x='0' y='32' width='16' height='16' fill='%23917a51'/></svg>");
+  background-size:64px 64px;
+  border:6px solid var(--cell-border);
+  border-radius:8px;
+  font-weight:900;
+  color:#0b3b2b;
+  cursor:pointer;
+  box-shadow: inset 0 -6px 0 rgba(0,0,0,.08);
+  transition: transform .08s ease, box-shadow .12s ease;
+  position:relative; overflow:hidden;
+  /* BIG X/O separate styling below */
+}
+
+/* Bigger X and O visuals: pixel-like text with custom size */
+.cell .token{
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, "Press Start 2P", monospace;
+  font-weight:900;
+  line-height:1;
+  user-select:none;
+  -webkit-user-select:none;
+  text-rendering: optimizeLegibility;
+  font-size: clamp(34px, 12vw, 96px); /* big size */
+  image-rendering: pixelated;
+  transform: translateY(-3%);
+  text-shadow: 0 0 8px rgba(0,0,0,.25);
+}
+
+/* token color variants */
+.cell.x .token{ color: var(--x-color); text-shadow: 0 0 12px rgba(11,109,90,.45) }
+.cell.o .token{ color: var(--o-color); text-shadow: 0 0 12px rgba(179,109,0,.45) }
+
+/* Hover */
+.cell:hover{ transform: translateY(-3px) }
+
+/* Status */
+.status{ padding:8px 10px; background:rgba(0,0,0,.12); border-radius:8px; font-weight:700; color:#fff }
+
+/* confetti canvas and trophy popup */
+canvas.confetti{ position:fixed; inset:0; z-index:60; pointer-events:none }
+.trophy{
+  position:fixed; left:50%; top:50%; transform:translate(-50%,-50%) scale(.8);
+  z-index:70; pointer-events:none; opacity:0; transition: transform .45s cubic-bezier(.2,.9,.3,1), opacity .25s;
+}
+.trophy.show{ transform:translate(-50%,-50%) scale(1); opacity:1 }
+.trophy svg{ width:160px; height:auto; filter: drop-shadow(0 28px 36px rgba(0,0,0,.5)) }
+
+/* lose status red */
+.status.lose{ color:#ff6b6b; font-weight:900 }
+
+/* footer minimal */
+footer{ margin-top:14px; opacity:.85; font-size:12px; color:#e9e6db }
+
+/* accessibility focus */
+.cell:focus{ outline:3px solid rgba(255,255,255,.14) }
+</style>
+</head>
+<body>
+  <!-- Top bar -->
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <h1>Tic Tac Toe</h1>
+    </div>
+
+    <div class="controls">
+      <label for="mode" style="color:#fff;font-weight:700;margin-right:6px">Mode</label>
+      <select id="mode" aria-label="game mode">
+        <option value="pvai">Player vs AI</option>
+        <option value="pvp">Player vs Player</option>
+      </select>
+      <button id="restart" class="btn" title="Restart">Restart</button>
+    </div>
+
+    <div class="scoreboard" aria-live="polite">
+      <div class="score"><div class="label">You (X)</div><div id="scoreX" class="value">0</div></div>
+      <div class="score"><div class="label">Draws</div><div id="scoreD" class="value">0</div></div>
+      <div class="score"><div class="label">AI / O</div><div id="scoreO" class="value">0</div></div>
+    </div>
+  </header>
+
+  <!-- Background characters (left & right) - inline SVGs (offline) -->
+  <div class="bg-chars" aria-hidden="true">
+    <!-- left character (Steve-ish blocky) -->
+    <svg class="char-svg" viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg" role="img">
+      <rect x="20" y="10" width="60" height="60" fill="#6ea8ff"/>
+      <rect x="20" y="70" width="60" height="60" fill="#4b7bd9"/>
+      <rect x="0" y="130" width="100" height="30" fill="#7b4f2e"/>
+      <rect x="0" y="160" width="100" height="70" fill="#3d2a1b"/>
+    </svg>
+
+    <!-- right character (Alex-ish blocky) -->
+    <svg class="char-svg" viewBox="0 0 200 300" xmlns="http://www.w3.org/2000/svg" role="img">
+      <rect x="20" y="10" width="60" height="60" fill="#eaa14a"/>
+      <rect x="20" y="70" width="60" height="60" fill="#b67a3f"/>
+      <rect x="0" y="130" width="100" height="30" fill="#7b4f2e"/>
+      <rect x="0" y="160" width="100" height="70" fill="#5b3b26"/>
+    </svg>
+  </div>
+
+  <!-- confetti canvas -->
+  <canvas id="confetti" class="confetti"></canvas>
+
+  <!-- trophy popup -->
+  <div id="trophy" class="trophy" aria-hidden="true">
+    <svg viewBox="0 0 200 200" width="160" height="160" xmlns="http://www.w3.org/2000/svg">
+      <g transform="translate(0,0)">
+        <rect x="52" y="32" width="96" height="60" rx="12" ry="12" fill="#ffd166" stroke="#c78f12" stroke-width="4"/>
+        <rect x="68" y="92" width="64" height="14" fill="#c78f12"/>
+        <rect x="80" y="106" width="40" height="12" fill="#5b3b1f"/>
+        <circle cx="100" cy="60" r="14" fill="#ffefc0"/>
+      </g>
+    </svg>
+  </div>
+
+  <!-- Game board -->
+  <main class="stage" role="main">
+    <section class="board-panel" aria-label="Tic Tac Toe panel">
+      <div id="board" class="board" role="grid" aria-label="Tic Tac Toe board">
+        <button class="cell" data-i="0" aria-label="cell 1"><span class="token"></span></button>
+        <button class="cell" data-i="1" aria-label="cell 2"><span class="token"></span></button>
+        <button class="cell" data-i="2" aria-label="cell 3"><span class="token"></span></button>
+        <button class="cell" data-i="3" aria-label="cell 4"><span class="token"></span></button>
+        <button class="cell" data-i="4" aria-label="cell 5"><span class="token"></span></button>
+        <button class="cell" data-i="5" aria-label="cell 6"><span class="token"></span></button>
+        <button class="cell" data-i="6" aria-label="cell 7"><span class="token"></span></button>
+        <button class="cell" data-i="7" aria-label="cell 8"><span class="token"></span></button>
+        <button class="cell" data-i="8" aria-label="cell 9"><span class="token"></span></button>
+      </div>
+
+      <div id="status" class="status" role="status">Mode: <span id="modeLabel">Player vs AI</span> — X's turn</div>
+    </section>
+  </main>
+
+  <footer>Offline Minecraft Tic Tac Toe — sounds & effects included</footer>
+
+<script>
+/* -------------------------
+   Core Game + AI + Effects
+   ------------------------- */
+
+/* DOM */
+const cells = Array.from(document.querySelectorAll('.cell'));
+const boardEl = document.getElementById('board');
+const modeEl = document.getElementById('mode');
+const restartBtn = document.getElementById('restart');
+const statusEl = document.getElementById('status');
+const scoreXEl = document.getElementById('scoreX');
+const scoreOEl = document.getElementById('scoreO');
+const scoreDEl = document.getElementById('scoreD');
+const confettiCanvas = document.getElementById('confetti');
+const trophyEl = document.getElementById('trophy');
+
+let ctx = confettiCanvas.getContext ? confettiCanvas.getContext('2d') : null;
+
+/* canvas sizing */
+function sizeCanvas(){ if(!ctx) return; confettiCanvas.width = innerWidth; confettiCanvas.height = innerHeight; }
+sizeCanvas(); window.addEventListener('resize', sizeCanvas);
+
+/* state */
+let board = Array(9).fill('');
+let current = 'X';
+let running = true;
+let vsAI = true;
+let scores = JSON.parse(localStorage.getItem('mc_ttt_scores') || '{"X":0,"O":0,"D":0}');
+
+/* winning combos */
+const LINES = [[0,1,2],[3,4,5],[6,7,8],[0,3,6],[1,4,7],[2,5,8],[0,4,8],[2,4,6]];
+
+/* restore scores */
+function refreshScores(){ scoreXEl.textContent = scores.X; scoreOEl.textContent = scores.O; scoreDEl.textContent = scores.D; }
+refreshScores();
+
+/* initialize board */
+function init(){
+  board = Array(9).fill('');
+  current = 'X';
+  running = true;
+  vsAI = (modeEl.value === 'pvai');
+  cells.forEach(c=>{ c.querySelector('.token').textContent=''; c.classList.remove('x','o'); c.disabled=false; });
+  setStatus(`${vsAI ? 'You (X)' : 'Player X'}'s turn`);
+}
+init();
+
+/* status setter */
+function setStatus(txt, lose=false){
+  statusEl.textContent = `Mode: ${modeEl.options[modeEl.selectedIndex].text} — ${txt}`;
+  statusEl.classList.toggle('lose', !!lose);
+}
+
+/* click handler */
+cells.forEach(cell => cell.addEventListener('click', (e)=>{
+  const i = +cell.dataset.i;
+  if(!running || board[i]) return;
+  makeMove(i, current);
+  afterMove();
+}));
+
+/* play move */
+function makeMove(i, token){
+  board[i] = token;
+  const el = cells[i];
+  el.classList.add(token.toLowerCase());
+  el.querySelector('.token').textContent = token;
+  el.disabled = true;
+  playClickSound();
+}
+
+/* after move logic */
+function afterMove(){
+  const res = check(board);
+  if(res) return finish(res);
+  if(vsAI && current === 'X'){
+    setStatus('AI thinking…');
+    disableBoard(true);
+    setTimeout(()=>{
+      const idx = bestMove(board, 'O');
+      makeMove(idx, 'O');
+      disableBoard(false);
+      const r2 = check(board); if(r2) return finish(r2);
+      current = 'X';
+      setStatus('Your (X) turn');
+    }, 330);
+  } else {
+    current = (current === 'X') ? 'O' : 'X';
+    setStatus(`${current === 'X' ? (vsAI ? 'You (X)' : 'Player X') + "'s turn" : (vsAI ? 'AI (O)\'s turn' : 'Player O\'s turn')}`);
+  }
+}
+
+/* disable board */
+function disableBoard(flag){ cells.forEach((c,i)=> c.disabled = flag || !!board[i]); }
+
+/* check result */
+function check(b){
+  for(const [a,b1,c] of LINES) if(b[a] && b[a] === b[b1] && b[a] === b[c]) return { type:'win', winner:b[a], line:[a,b1,c] };
+  if(b.every(v=>v)) return { type:'draw' };
+  return null;
+}
+
+/* finish game */
+function finish(result){
+  running = false; disableBoard(true);
+  if(result.type === 'draw'){ setStatus("It's a draw."); scores.D++; updateScores(); pulseBoard(); return; }
+  const w = result.winner;
+  if(!vsAI){ setStatus(`Player ${w} wins!`); scores[w]++; updateScores(); winEffects(w); }
+  else {
+    if(w === 'X'){ setStatus('You win!'); scores.X++; updateScores(); winEffects('X'); }
+    else { setStatus('better luck next time', true); scores.O++; updateScores(); winEffects('O', true); }
+  }
+}
+
+/* update scores */
+function updateScores(){ scoreXEl.textContent = scores.X; scoreOEl.textContent = scores.O; scoreDEl.textContent = scores.D; localStorage.setItem('mc_ttt_scores', JSON.stringify(scores)); setTimeout(()=> statusEl.classList.remove('lose'), 1800); }
+
+/* win effects: confetti + trophy + sound */
+function winEffects(winner, isLose=false){
+  if(ctx) startConfetti();
+  trophyEl.classList.add('show'); setTimeout(()=> trophyEl.classList.remove('show'), 2400);
+  if(isLose) playLoseSound(); else playWinSound();
+}
+
+/* draw pulse */
+function pulseBoard(){
+  boardEl.animate([{transform:'scale(1)'},{transform:'scale(1.02)'},{transform:'scale(1)'}], {duration:600, easing:'ease-out'});
+  playDrawSound();
+}
+
+/* restart & mode */
+restartBtn.addEventListener('click', ()=> init());
+modeEl.addEventListener('change', ()=>{ init(); document.getElementById('modeLabel').textContent = modeEl.options[modeEl.selectedIndex].text; });
+
+/* ========== Minimax AI (perfect) ========== */
+function bestMove(b, ai='O'){
+  const human = ai === 'X' ? 'O' : 'X';
+  let best = -Infinity, idx = -1;
+  for(let i=0;i<9;i++) if(!b[i]){
+    b[i] = ai;
+    const sc = minimax(b, 0, false, ai, human);
+    b[i] = '';
+    if(sc > best){ best = sc; idx = i; }
+  }
+  return idx;
+}
+function minimax(b, depth, isMax, ai, human){
+  const r = check(b);
+  if(r) { if(r.type === 'win') return r.winner === ai ? 10-depth : depth-10; return 0; }
+  if(isMax){ let best = -Infinity; for(let i=0;i<9;i++) if(!b[i]){ b[i]=ai; best = Math.max(best, minimax(b, depth+1, false, ai, human)); b[i]=''; } return best; }
+  else { let best = Infinity; for(let i=0;i<9;i++) if(!b[i]){ b[i]=human; best = Math.min(best, minimax(b, depth+1, true, ai, human)); b[i]=''; } return best; }
+}
+
+/* ========== Confetti (pixel) ========== */
+let particles = [], confRunning=false;
+function startConfetti(){
+  if(!ctx) return;
+  particles = []; const count = Math.min(300, Math.floor(innerWidth/4));
+  for(let i=0;i<count;i++){
+    particles.push({
+      x: innerWidth/2 + (Math.random()-0.5)*220,
+      y: innerHeight/2 - 40 + (Math.random()-0.5)*80,
+      vx: (Math.random()-0.5)*8,
+      vy: (Math.random()*-8)-2,
+      g: 0.18 + Math.random()*0.12,
+      life: 120 + Math.random()*80,
+      size: 3 + Math.random()*6,
+      col: ['#7bd389','#ffd166','#6ee7b7','#b7f0ff'][Math.floor(Math.random()*4)]
+    });
+  }
+  if(!confRunning){ confRunning=true; requestAnimationFrame(confLoop); }
+}
+function confLoop(){
+  if(!ctx) return;
+  ctx.clearRect(0,0,confetti.width, confetti.height);
+  let alive=0;
+  for(const p of particles){
+    p.x+=p.vx; p.y+=p.vy; p.vy+=p.g; p.life--;
+    if(p.life>0){ alive++; ctx.globalAlpha = Math.max(0, p.life/200); ctx.fillStyle = p.col; ctx.fillRect(p.x, p.y, p.size, p.size); }
+  }
+  if(alive>0) requestAnimationFrame(confLoop); else { ctx.clearRect(0,0,confetti.width,confetti.height); confRunning=false; }
+}
+
+/* ========== Sounds (WebAudio) ========== */
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+const aCtx = AudioCtx ? new AudioCtx() : null;
+function playTone(freq, dur=0.12, type='sine', vol=0.08){
+  if(!aCtx) return;
+  const o = aCtx.createOscillator(); const g = aCtx.createGain();
+  o.type = type; o.frequency.value = freq; g.gain.value = vol;
+  o.connect(g); g.connect(aCtx.destination); o.start();
+  g.gain.exponentialRampToValueAtTime(0.0001, aCtx.currentTime + dur);
+  o.stop(aCtx.currentTime + dur + 0.02);
+}
+function playClickSound(){ playTone(880,0.07,'square',0.06); }
+function playWinSound(){ playTone(880,0.08,'sawtooth',0.08); setTimeout(()=>playTone(1100,0.16,'triangle',0.08),80); }
+function playLoseSound(){ playTone(220,0.22,'sine',0.09); setTimeout(()=>playTone(180,0.28,'sine',0.06),120); }
+function playDrawSound(){ playTone(660,0.09,'sine',0.06); }
+
+/* resume audio on user gesture */
+document.addEventListener('click', ()=>{ if(aCtx && aCtx.state==='suspended') aCtx.resume(); }, {once:true});
+
+/* initial canvas sizing */
+window.addEventListener('load', ()=> sizeCanvas());
+
+</script>
+</body>
+</html>
